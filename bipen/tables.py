@@ -13,7 +13,7 @@ import numpy as np
 
 from bipen.data import Column, Family, File, Graph, Penalty, Starts, graph_key, read_csv, require
 from bipen.graphs import near_biclique, penalty_graph
-from bipen.penalty import BISECTION_TOL
+from bipen.penalty import BISECTION_TOL, EXACT_TOL
 from bipen.sdp import MOSEK_TOL
 
 TOL = 1e-5  # a bound is exact when it exceeds sqrt(g)/2 by less than TOL
@@ -234,10 +234,17 @@ def polya_levels(data):
 
 
 def smallest_penalty(data):
-    graphs = [row for row in read_csv(data / File.PENALTY_SMALLEST) if row[Column.FAMILY] == Family.RANDOM]
+    rows = read_csv(data / File.PENALTY_SMALLEST)
+    graphs = [row for row in rows if row[Column.FAMILY] == Family.RANDOM]
     return {
         "penaltygraphs": len(graphs),
         "penaltyratio": max(float(row[Column.GAMMA_STAR]) / float(row[Column.GAMMA1]) for row in graphs),
+        # gamma*(N_k) = k/2, with k the size of V2
+        "nearbicliqueerror": max(
+            abs(int(row[Column.M2]) / 2 - float(row[Column.GAMMA_STAR]))
+            for row in rows
+            if row[Column.FAMILY] == Family.NEAR_BICLIQUE
+        ),
     }
 
 
@@ -253,6 +260,11 @@ def local_ascent(data):
     v = {
         "ascentgraphs": sum(float(row[Column.SUCCESS]) > 0 for row in groups[(Starts.RANDOM, 15, 0.3, Penalty.GAMMA1)])
     }
+    v["ascentsteps"] = max(
+        float(mean([row[Column.STEPS] for row in group]))
+        for kind in (Starts.RANDOM, Starts.VERTEX)
+        for group in select(kind, valid)
+    )
     v["densefallback"] = min(
         percent(group, Column.FALLBACK) for group in select(Starts.RANDOM, lambda p, t: p == 0.7 and t in Penalty.VALID)
     )
@@ -294,7 +306,13 @@ def inexact_bounds(data):
 
 def values(data, tables):
     """The numbers quoted in the text, one per row: the tolerances of the code, then counts and extremes."""
-    v = {"exacttol": TOL, "roundoffset": ROUND, "solvertol": MOSEK_TOL, "bisectiontol": BISECTION_TOL}
+    v = {
+        "exacttol": TOL,
+        "roundoffset": ROUND,
+        "solvertol": MOSEK_TOL,
+        "bisectiontol": BISECTION_TOL,
+        "penaltytol": EXACT_TOL,
+    }
     for numbers in (
         sampled_bounds,
         lasserre_bounds,

@@ -109,6 +109,7 @@ def repair(U, y, z, tol=1e-9):
 
 
 BISECTION_TOL = 1e-7
+EXACT_TOL = 1e-9  # a penalty is exact when the maximum exceeds sqrt(g)/2 by at most EXACT_TOL
 
 
 def smallest_penalty(U, tol=BISECTION_TOL):
@@ -117,7 +118,7 @@ def smallest_penalty(U, tol=BISECTION_TOL):
     m1, m2 = U.shape
     C, W = cost_matrix(m1, m2), adjacency(U)
     target = 0.5 * np.sqrt(biclique_number(U))
-    is_valid = lambda gamma: max_on_nonnegative_sphere(C - gamma * W) <= target + 1e-9
+    is_valid = lambda gamma: max_on_nonnegative_sphere(C - gamma * W) <= target + EXACT_TOL
     low, high = 0.0, 1.0
     while not is_valid(high):
         low, high = high, 2 * high
